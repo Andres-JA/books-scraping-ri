@@ -1,0 +1,11 @@
+05_web_scrapping.ipynb
+.ipynb_checkpoints/
+
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+
+/data/raw/*
+!/data/raw/urls.csv
