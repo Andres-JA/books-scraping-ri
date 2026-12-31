@@ -23,9 +23,20 @@ El crawler guarda los HTML originales del catálogo en `data/raw/catalogue/` y g
 El repositorio incluye el [manifiesto de M1](data/raw/urls.csv) con las 1.000 URLs del recorrido inicial. M2 puede leerlo inmediatamente después de clonar el repositorio. Para repetir el recorrido y conservar esa copia, usa `python -m src.crawler --output-dir data/raw/reproduccion`.
 
 - [Especificación de M1](docs/specifications/m1-crawler.md)
+- [Especificación de M2](docs/specifications/m2-downloader.md)
 - [Arquitectura e inspección del catálogo](docs/architecture.md)
-- [Diccionario de datos para M2](docs/data_dictionary.md)
+- [Diccionario de datos](docs/data_dictionary.md)
 - [Registro de revisión](docs/review_log.md)
+
+## M2. Adquisición de fichas HTML
+
+Con el entorno virtual activo y desde la raíz del repositorio:
+
+```sh
+python -m src.downloader --manifest data/raw/urls.csv --output-dir data/raw
+```
+
+Guarda los bytes originales de cada ficha válida en `data/raw/books/<doc_id>.html` y actualiza `data/raw/crawl_log.csv` de forma incremental para poder reanudar sin volver a descargar archivos válidos (use `--force` para forzar una descarga nueva). Coordina la corrida completa con el equipo para no duplicar solicitudes al sitio.
 
 ## Flujo de trabajo
 
