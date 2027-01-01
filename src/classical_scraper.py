@@ -16,7 +16,7 @@ from tempfile import NamedTemporaryFile
 from time import perf_counter
 from urllib.parse import urljoin, urlsplit
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 
 COLUMNS = (
     "doc_id", "book_id", "title", "category", "description", "price",
@@ -36,8 +36,74 @@ def normalize(text: str) -> str:
     return " ".join(text.split())
 
 
+# Preserve actual whitespace around inline markup; only structural breaks add a space.
+TEXT_BREAKS = {"br", "hr", "p", "div", "ul", "ol", "li", "blockquote", "pre",
+               "section", "article", "h1", "h2", "h3", "h4", "h5", "h6",
+               "table", "tr", "td", "th"}
+NON_TEXT_TAGS = {"script", "style", "template", "noscript"}
+
+
 def node_text(node: Tag | None) -> str:
-    return normalize(node.get_text(" ", strip=True)) if node else ""
+    if node is None:
+        return ""
+    pieces: list[str] = []
+
+    def visit(child) -> None:
+        # Exact type: comments and other special NavigableString subclasses
+        # are not visible text.
+        if type(child) is NavigableString:
+            pieces.append(str(child))
+        elif isinstance(child, Tag) and child.name not in NON_TEXT_TAGS:
+            boundary = child.name in TEXT_BREAKS
+            if boundary:
+                pieces.append(" ")
+            for item in child.children:
+                visit(item)
+            if boundary:
+                pieces.append(" ")
+
+    visit(node)
+    return normalize("".join(pieces))
+
+
+def main_rating(root: Tag, title: Tag | None) -> int | None:
+    """Restrict rating to the heading's details block, never the whole article.
+
+    A changed product_main class can still be handled when the rating is
+    adjacent to the title. Nested recommendations and conflicting values
+    are not legitimate evidence of the primary book's rating.
+    """
+    if title is None:
+        return None
+    scope = title.find_parent(class_="product_main")
+    if scope is None:
+        scope = title.parent
+    if not isinstance(scope, Tag):
+        return None
+    # When the heading sits directly under a page root, accept only a
+    # direct sibling; don't broaden the search into secondary sections.
+    stars = (scope.find_all(class_="star-rating", recursive=False)
+             if scope is root or scope.name in {"body", "html"} else
+             scope.select(".star-rating"))
+    candidates = []
+    for star in stars:
+        secondary = False
+        for ancestor in (star, *star.parents):
+            if ancestor is scope:
+                break
+            classes = set(ancestor.get("class", []))
+            if (ancestor.name in {"aside", "nav", "article"}
+                    or classes & {"product_pod", "related", "related-products",
+                                  "recommendations", "recommendation"}):
+                secondary = True
+                break
+        if not secondary:
+            candidates.append(star)
+    if len(candidates) != 1:
+        return None
+    values = {RATINGS[c.casefold()] for c in candidates[0].get("class", [])
+              if c.casefold() in RATINGS}
+    return next(iter(values)) if len(values) == 1 else None
 
 
 def description(root: Tag) -> str:
@@ -132,14 +198,7 @@ def parse_book(html: bytes, doc_id: str, source_url: str, scraped_at: str) -> tu
     price, currency = parse_price(info.get("price (incl. tax)", ""))
     put("price", price, "precio con impuestos ausente o inválido")
     put("currency", currency, "moneda no identificada explícitamente")
-    stars = root.select_one(".product_main .star-rating") or root.select_one(".star-rating")
-    rating = None
-    if stars:
-        candidates = {RATINGS[c.casefold()] for c in stars.get("class", [])
-                      if c.casefold() in RATINGS}
-        if len(candidates) == 1:
-            rating = candidates.pop()
-    put("rating", rating)
+    put("rating", main_rating(root, title), "valoración ausente, inválida o ambigua en la ficha")
     put("available_stock", parse_stock(info.get("availability", "")),
         "cantidad de stock no explícita o inválida")
     put("number_of_reviews", parse_count(info.get("number of reviews", "")))
