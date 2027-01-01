@@ -1,0 +1,15 @@
+{
+  "coverage": 1.0,
+  "duplicate_upcs": {},
+  "extraction_latency_ms": {
+    "mean": 7.563,
+    "median": 6.857
+  },
+  "field_incidents": {
+    "description": 2
+  },
+  "manifest_documents": 1000,
+  "omitted_documents": 0,
+  "partial_rows": 2,
+  "processed_documents": 1000
+}
