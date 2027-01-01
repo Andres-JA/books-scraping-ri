@@ -13,3 +13,16 @@ Se inspeccionó el HTML original de *A Light in the Attic* (Poetry), *Tipping th
 ## Política de solicitudes
 
 La comprobación inicial de `/robots.txt` devolvió HTTP 404. Para el catálogo se usan solicitudes secuenciales separadas al menos un segundo, con timeout. El crawler no sigue redirecciones. Si recibe una respuesta HTTP inesperada, registra el diagnóstico y detiene el recorrido. Las pruebas de CI usan HTML simulado y no consultan el sitio.
+
+## M3: extracción local
+
+M3 cruza manifiesto y registro, comprueba bytes y hash de cada ficha, y
+procesa con Beautiful Soup (parser HTML). El título se obtiene de
+`.product_main h1` con alternativa del h1 de la ficha; categoría del
+breadcrumb, descripción tras Product Description, valoración de
+`.star-rating`, portada de `#product_gallery img`. UPC, precio incl. tax,
+stock y reseñas se extraen de la tabla por etiqueta (no por posición).
+El resultado UTF-8 mantiene `doc_id`, URL fuente y hora UTC. Las incidencias
+se publican por campo sin eliminar fichas válidas parciales. La clasificación
+de un documento como válido depende de M2, no de la completitud de M3.
+No hay descargas de red ni de imágenes en la extracción.
