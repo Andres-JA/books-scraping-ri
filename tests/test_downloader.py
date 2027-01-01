@@ -188,19 +188,24 @@ def test_http_429_stops_run_when_retry_after_exceeds_limit(tmp_path: Path, no_sl
     assert "supera espera máxima" in rows[0]["error"]
 
 
-def test_http_503_retries_and_succeeds(tmp_path: Path, no_sleep: Mock) -> None:
+@pytest.mark.parametrize(("retry_after", "expected_wait"), [(None, 1.0), ("5", 5.0)])
+def test_http_503_retries_and_succeeds(
+    tmp_path: Path, no_sleep: Mock, retry_after: str | None, expected_wait: float
+) -> None:
     manifest = write_manifest(tmp_path / "urls.csv", [(BOOK_ONE_ID, BOOK_ONE_URL)])
     session = Mock()
+    headers = {"Retry-After": retry_after} if retry_after is not None else None
     session.get.side_effect = [
-        make_response(b"", status=503),
+        make_response(b"", status=503, extra_headers=headers),
         make_response(b"<html>recuperado</html>", status=200),
     ]
 
     report = downloader.download_all(session, manifest, tmp_path / "out", delay=1.0, max_retries=2)
 
     assert report.downloaded == 1
+    assert report.stopped_rate_limit is False
     assert session.get.call_count == 2
-    no_sleep.assert_called_once_with(1.0)
+    no_sleep.assert_called_once_with(expected_wait)
 
 
 def test_non_html_content_is_rejected_without_saving(tmp_path: Path) -> None:
@@ -268,18 +273,27 @@ def test_write_failure_logs_error_and_leaves_no_ok_status(
     assert report.downloaded == 0
     rows = read_log(tmp_path / "out" / "crawl_log.csv")
     assert rows[0]["status"] == "error"
+    assert rows[0]["http_status"] == "200"
     assert rows[0]["sha256"] == ""
     assert "disco lleno" in rows[0]["error"]
 
 
 def test_rejects_invalid_url_and_bad_parameters(tmp_path: Path) -> None:
     bad_url = "https://example.org/book/1"
-    manifest = write_manifest(tmp_path / "urls.csv", [(BOOK_ONE_ID, bad_url)])
+    bad_id = sha256(bad_url.encode("utf-8")).hexdigest()
+    manifest = write_manifest(tmp_path / "urls.csv", [(bad_id, bad_url)])
     session = Mock()
 
     report = downloader.download_all(session, manifest, tmp_path / "out")
     assert report.failed == 1
     session.get.assert_not_called()
+
+    tampered = write_manifest(tmp_path / "tampered.csv", [("../escape", BOOK_ONE_URL)])
+    tampered_out = tmp_path / "tampered-out"
+    with pytest.raises(ValueError, match="SHA-256"):
+        downloader.download_all(session, tampered, tampered_out)
+    session.get.assert_not_called()
+    assert not tampered_out.exists()
 
     with pytest.raises(ValueError, match="al menos un segundo"):
         downloader.download_all(session, manifest, tmp_path / "out", delay=0.5)
@@ -287,6 +301,98 @@ def test_rejects_invalid_url_and_bad_parameters(tmp_path: Path) -> None:
         downloader.download_all(session, manifest, tmp_path / "out", timeout=0)
     with pytest.raises(ValueError, match="max_retries"):
         downloader.download_all(session, manifest, tmp_path / "out", max_retries=-1)
+
+
+def test_http_503_retry_after_stops_even_without_retries(tmp_path: Path, no_sleep: Mock) -> None:
+    manifest = write_manifest(
+        tmp_path / "urls.csv",
+        [(BOOK_ONE_ID, BOOK_ONE_URL), (BOOK_TWO_ID, BOOK_TWO_URL)],
+    )
+    session = Mock()
+    session.get.return_value = make_response(
+        b"", status=503, extra_headers={"Retry-After": "120"}
+    )
+
+    report = downloader.download_all(
+        session, manifest, tmp_path / "out", max_retries=0, max_retry_after=30.0
+    )
+
+    assert report.stopped_rate_limit is True
+    assert report.failed == 1
+    assert session.get.call_count == 1
+    no_sleep.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("delay", "max_retries", "max_retry_after", "expected_waits"),
+    [(1.0, 0, 30.0, ()), (1.0, 1, 30.0, (5.0,)), (4.0, 2, 6.0, (5.0,))],
+    ids=["retries-disabled", "retries-exhausted", "backoff-exceeds-limit"],
+)
+def test_http_503_retry_after_stops_when_no_retry_is_scheduled(
+    tmp_path: Path,
+    no_sleep: Mock,
+    delay: float,
+    max_retries: int,
+    max_retry_after: float,
+    expected_waits: tuple[float, ...],
+) -> None:
+    manifest = write_manifest(
+        tmp_path / "urls.csv",
+        [(BOOK_ONE_ID, BOOK_ONE_URL), (BOOK_TWO_ID, BOOK_TWO_URL)],
+    )
+    session = Mock()
+    session.get.return_value = make_response(b"", status=503, extra_headers={"Retry-After": "5"})
+    out_dir = tmp_path / "out"
+
+    report = downloader.download_all(
+        session, manifest, out_dir,
+        delay=delay, max_retries=max_retries, max_retry_after=max_retry_after,
+    )
+
+    assert report == downloader.DownloadReport(total=2, failed=1, stopped_rate_limit=True)
+    assert [request.args[0] for request in session.get.call_args_list] == (
+        [BOOK_ONE_URL] * (len(expected_waits) + 1)
+    )
+    assert no_sleep.call_args_list == [call(seconds) for seconds in expected_waits]
+    rows = read_log(out_dir / "crawl_log.csv")
+    assert [(row["doc_id"], row["status"], row["http_status"]) for row in rows] == [
+        (BOOK_ONE_ID, "error", "503"),
+    ]
+    assert "Retry-After: 5s" in rows[0]["error"]
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_rate_limit_preserves_coverage_of_later_cached_books(
+    tmp_path: Path, no_sleep: Mock, force: bool
+) -> None:
+    manifest = write_manifest(
+        tmp_path / "urls.csv",
+        [(BOOK_ONE_ID, BOOK_ONE_URL), (BOOK_TWO_ID, BOOK_TWO_URL)],
+    )
+    out_dir = tmp_path / "out"
+    cached_html = b"<html>Libro guardado</html>"
+    first_session = Mock()
+    first_session.get.side_effect = [
+        make_response(status=404),
+        make_response(cached_html, url=BOOK_TWO_URL),
+    ]
+    assert downloader.download_all(first_session, manifest, out_dir).coverage == 0.5
+    no_sleep.reset_mock()
+
+    second_session = Mock()
+    second_session.get.return_value = make_response(status=503, extra_headers={"Retry-After": "120"})
+
+    report = downloader.download_all(second_session, manifest, out_dir, force=force)
+
+    assert report == downloader.DownloadReport(
+        total=2, skipped=1, failed=1, stopped_rate_limit=True
+    )
+    assert report.coverage == 0.5
+    second_session.get.assert_called_once_with(BOOK_ONE_URL, timeout=15.0, allow_redirects=False)
+    no_sleep.assert_not_called()
+    rows = read_log(out_dir / "crawl_log.csv")
+    assert [(row["status"], row["http_status"]) for row in rows] == [("error", "503"), ("ok", "200")]
+    assert (out_dir / rows[1]["html_path"]).read_bytes() == cached_html
 
 
 def test_parse_retry_after_formats() -> None:

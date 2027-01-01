@@ -23,7 +23,7 @@ M2 genera un CSV UTF-8 con una fila por documento del manifiesto procesado. Cada
 | `source_url` | URL | URL de la ficha tomada de `urls.csv`. |
 | `final_url` | URL | URL final recibida tras la solicitud HTTP; vacío si no hubo respuesta. |
 | `status` | Cadena | `ok` cuando la ficha es válida y se guardó; `error` en caso contrario. |
-| `http_status` | Entero (texto) | Código HTTP devuelto; vacío si ocurrió error de red o de escritura. |
+| `http_status` | Entero (texto) | Código HTTP devuelto; vacío si no hubo respuesta. |
 | `fetched_at` | Fecha y hora | Marca UTC en formato ISO 8601 (`+00:00`) del intento. |
 | `elapsed_ms` | Entero | Tiempo empleado en milisegundos (≥ 0). |
 | `bytes` | Entero | Longitud en bytes del HTML almacenado; vacío si falló. |

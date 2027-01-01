@@ -6,6 +6,8 @@
 
 El módulo `src/downloader.py` lee el manifiesto generado por M1 (`data/raw/urls.csv`) por nombre de columna (`doc_id`, `source_url`) y descarga cada ficha individual de `https://books.toscrape.com/` como paso independiente de la extracción.
 
+Cada `doc_id` debe coincidir con el SHA-256 de `source_url` en UTF-8. Si una fila no coincide, se rechaza el manifiesto antes de hacer solicitudes o crear archivos.
+
 Comando por defecto:
 
 ```sh
@@ -35,7 +37,7 @@ Columnas de `crawl_log.csv`:
 | `source_url` | URL original solicitada desde `urls.csv`. |
 | `final_url` | URL final reportada por la respuesta HTTP (vacío si no hubo respuesta). |
 | `status` | Estado final: `ok` o `error`. |
-| `http_status` | Código HTTP como cadena (vacío si falló por red/timeout o escritura). |
+| `http_status` | Código HTTP como cadena (vacío si no hubo respuesta). |
 | `fetched_at` | Fecha y hora del intento en UTC, formato ISO 8601 (`+00:00`). |
 | `elapsed_ms` | Duración del intento en milisegundos (entero ≥ 0). |
 | `bytes` | Tamaño del archivo HTML guardado en bytes (vacío si no se guardó). |
@@ -58,10 +60,10 @@ M3 y M4 consumen los archivos HTML locales desde `data/raw/books/` y los vincula
 - No seguir redirecciones fuera del origen permitido ni almacenar respuestas cuyo `Content-Type` no sea `text/html` o `application/xhtml+xml`.
 - Reintentar solo errores transitorios (`Timeout`, `ConnectionError`, HTTP `5xx` y `429`) con espera creciente exponencial (`delay * 2^intento`) o el valor de `Retry-After` (segundos o fecha HTTP) cuando sea mayor.
 - No reintentar errores permanentes de cliente (por ejemplo HTTP `404` o `403`) ni contenido no HTML.
-- Si persiste HTTP `429` tras agotar reintentos o `Retry-After` excede `--max-retry-after`, registrar el fallo y detener la corrida (`stopped_rate_limit = True`) sin intentar eludir bloqueos.
+- Ante HTTP 429 persistente o un `Retry-After` superior al límite en una respuesta 429 o 5xx, se registra el fallo y se detiene la corrida (`stopped_rate_limit = True`), incluso si no quedan reintentos. Si una respuesta 5xx aún indica una espera positiva y ya no se puede reintentar, también se detiene la corrida. La espera solicitada por el servidor se aplica a cualquier petición posterior al mismo host.
 - Reanudación: sin `--force`, se omite cualquier `doc_id` que ya esté en `crawl_log.csv` con `status == "ok"`, cuyo archivo exista en `books/<doc_id>.html` y cuyo SHA-256 coincida con el registrado. Si el archivo falta o su hash no coincide, se descarga nuevamente.
 - Si falla la escritura en disco, eliminar el archivo temporal, no marcar el documento como `ok` y conservar el error en `crawl_log.csv`.
-- Al finalizar, reportar total en manifiesto, válidas adquiridas (descargadas + reutilizadas), errores, detención por limitación (si ocurrió) y cobertura (`válidas / URLs únicas`). Devolver código `0` si la cobertura es completa y `1` si hubo errores o se detuvo la corrida.
+- Al finalizar, reportar total en manifiesto, válidas adquiridas (descargadas + reutilizadas), errores, detención por limitación (si ocurrió) y cobertura (`válidas / URLs únicas`). Tras una detención, la cobertura sigue contando las fichas válidas ya guardadas. Devolver código `0` si la cobertura es completa y `1` si hubo errores o se detuvo la corrida.
 
 ## Criterios de aceptación
 

@@ -120,6 +120,9 @@ def read_manifest(path: Path) -> list[dict[str, str]]:
             source_url = (row.get("source_url") or "").strip()
             if not doc_id or not source_url:
                 raise ValueError("el manifiesto contiene filas sin doc_id o source_url")
+            expected_id = sha256(source_url.encode("utf-8")).hexdigest()
+            if doc_id != expected_id:
+                raise ValueError(f"doc_id no coincide con el SHA-256 de source_url ({doc_id})")
             if doc_id in seen:
                 continue
             seen.add(doc_id)
@@ -211,7 +214,7 @@ def fetch_one(
     for attempt in range(max_retries + 1):
         retry_after: float | None = None
         should_retry = False
-        rate_limited = False
+        stop_on_failure = False
 
         try:
             response = session.get(source_url, timeout=timeout, allow_redirects=False)
@@ -294,44 +297,19 @@ def fetch_one(
             if retry_after is not None:
                 last_error += f" (Retry-After: {retry_after:g}s)"
 
-            if status_code == 429:
-                rate_limited = True
+            if status_code == 429 or (500 <= status_code < 600):
                 should_retry = True
-                if retry_after is not None and retry_after > max_retry_after:
-                    elapsed_ms = int((monotonic() - started) * 1000)
-                    return (
-                        make_log_row(
-                            doc_id=doc_id,
-                            source_url=source_url,
-                            final_url=last_final_url,
-                            status="error",
-                            http_status=last_http_status,
-                            elapsed_ms=elapsed_ms,
-                            error=f"{last_error}; supera espera máxima",
-                        ),
-                        True,
-                    )
-            elif 500 <= status_code < 600:
-                should_retry = True
+                stop_on_failure = status_code == 429 or (retry_after or 0.0) > 0
 
-        if should_retry and attempt < max_retries:
-            wait_seconds = max(delay * (2**attempt), retry_after or 0.0)
-            if wait_seconds > max_retry_after:
-                elapsed_ms = int((monotonic() - started) * 1000)
-                return (
-                    make_log_row(
-                        doc_id=doc_id,
-                        source_url=source_url,
-                        final_url=last_final_url,
-                        status="error",
-                        http_status=last_http_status,
-                        elapsed_ms=elapsed_ms,
-                        error=f"{last_error}; espera requerida supera el límite",
-                    ),
-                    rate_limited,
-                )
-            sleep(wait_seconds)
-            continue
+        if should_retry:
+            if retry_after is not None and retry_after > max_retry_after:
+                last_error += "; supera espera máxima"
+            elif attempt < max_retries:
+                wait_seconds = max(delay * (2**attempt), retry_after or 0.0)
+                if wait_seconds <= max_retry_after:
+                    sleep(wait_seconds)
+                    continue
+                last_error += "; espera requerida supera el límite"
 
         elapsed_ms = int((monotonic() - started) * 1000)
         return (
@@ -344,7 +322,7 @@ def fetch_one(
                 elapsed_ms=elapsed_ms,
                 error=last_error,
             ),
-            rate_limited,
+            stop_on_failure,
         )
 
     elapsed_ms = int((monotonic() - started) * 1000)
@@ -396,8 +374,12 @@ def download_all(
         source_url = entry["source_url"]
         book_path = books_dir / f"{doc_id}.html"
 
-        if not force and has_valid_cached_file(book_path, log_map.get(doc_id)):
+        use_cache = not force or report.stopped_rate_limit
+        if use_cache and has_valid_cached_file(book_path, log_map.get(doc_id)):
             report.skipped += 1
+            continue
+
+        if report.stopped_rate_limit:
             continue
 
         if made_request:
@@ -424,7 +406,6 @@ def download_all(
 
         if stop_now:
             report.stopped_rate_limit = True
-            break
 
     return report
 
