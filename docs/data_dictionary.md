@@ -32,3 +32,28 @@ M2 genera un CSV UTF-8 con una fila por documento del manifiesto procesado. Cada
 | `error` | Cadena | Diagnóstico del fallo; vacío cuando `status` es `ok`. |
 
 M3 y M4 leen las fichas válidas desde `data/raw/books/<doc_id>.html` cruzando por `doc_id` con `urls.csv` y `crawl_log.csv`.
+
+## `data/processed/books_classical.csv` (contrato común M3/M4)
+
+CSV UTF-8, una fila por ficha válida; vacío representa desconocido, no cero.
+
+| Columna | Tipo / regla |
+|---|---|
+| doc_id | SHA-256 del manifiesto, único |
+| book_id | UPC literal de la ficha, cadena |
+| title | Título completo |
+| category | Categoría específica |
+| description | Texto literal normalizado, nullable |
+| price | Decimal no negativo, impuestos incluidos |
+| currency | Código ISO observado (GBP para £) |
+| rating | Entero entre 1 y 5 o nulo |
+| available_stock | Entero no negativo o nulo |
+| number_of_reviews | Entero no negativo o nulo |
+| image_url | URL absoluta HTTP(S) de portada; sin descarga |
+| source_url | URL del manifiesto |
+| scraped_at | ISO 8601 UTC del procesamiento |
+
+Errores por campo en `classical_errors.csv`: `doc_id,source_url,field,reason`;
+`__document__` indica captura inválida/ausente; UPC repetido se informa sin
+borrar registros. `classical_summary.json` contiene recuentos, cobertura,
+incidencias, UPC duplicados y latencias de extracción.

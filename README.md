@@ -41,3 +41,17 @@ Guarda los bytes originales de cada ficha válida en `data/raw/books/<doc_id>.ht
 ## Flujo de trabajo
 
 Cada módulo parte de una especificación y un Issue. El desarrollador publica una rama corta desde `main` y abre un PR hacia `main` con evidencias. El compañero ejecuta las pruebas y añade casos independientes. El PR se integra después de la aprobación del revisor y con las pruebas satisfactorias.
+
+
+## M3. Extractor clásico
+
+Con la captura compartida de M2 en `data/raw/books/` y el manifiesto y registro incluidos en el repositorio, ejecutar:
+
+```sh
+python -m src.classical_scraper --manifest data/raw/urls.csv --crawl-log data/raw/crawl_log.csv --raw-dir data/raw --output-dir data/processed
+python -m pytest -q
+```
+
+Genera `data/processed/books_classical.csv`, `classical_errors.csv` y `classical_summary.json` sin peticiones a Internet. En la captura original: 1.000 registros, 2 descripciones ausentes conservadas como nulos, sin UPC duplicados ni documentos omitidos. M4 respeta el mismo contrato. Los HTML originales se comparten entre integrantes y no se suben a Git.
+
+- [Especificación de M3](docs/specifications/m3-classical-scraper.md)
