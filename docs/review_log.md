@@ -39,3 +39,8 @@
 - Verificación posterior (A, Python 3.12.16): `python -m pytest -q` → **66 passed** (58 anteriores + 2 de B + 6 de A) en 1.23 s; también 66 aprobadas en Python 3.13.5 (1.99 s) con las dependencias fijadas del proyecto. Se procesaron de nuevo localmente las 1.000 capturas verificadas con el registro M2, sin redescargar. Todos los campos y las dos incidencias de descripción son idénticos a los archivos publicados (excepto `scraped_at`, que cambia por ejecución); por ello se conservan los CSV publicados y el resumen de la ejecución original. Reejecución: cobertura 100%, 0 UPC duplicados y 0 documentos omitidos; latencia parse-only media 10.114 ms y mediana 8.303 ms. No usar esa latencia como comparación M5.
 - Segunda revisión de B. [Aprobación del PR #6](https://github.com/Andres-JA/books-scraping-ri/pull/6#pullrequestreview-6585157312) sobre `e30f4f6`. Se verificaron 66 pruebas sin red y se reprodujeron las 1.000 fichas, incluidas las dos descripciones ausentes. [CI aprobado](https://github.com/Andres-JA/books-scraping-ri/actions/runs/53174668419). M3 se integró en `main` con `a83347bd5c7ba147cc384f6eda75e2dd8828ba55` y se cerró el Issue #5.
 - Las anotaciones manuales del gold standard continúan pendientes.
+
+## M4. Extracción mediante LLM
+
+- Desarrollador B (Pablo Pacheco). Revisor A (Jairo Angulo). [Issue #7](https://github.com/Andres-JA/books-scraping-ri/issues/7) y [especificación](specifications/m4-llm-scraper.md).
+- Se usó Codex para preparar el borrador con las secciones 9 y 10 y verificar la selección acordada contra la captura de M2. Se fijaron 50 fichas de 23 categorías con semilla 42, incluida una ficha sin descripción. La anotación manual queda pendiente.
