@@ -38,14 +38,14 @@ campos ausentes o inválidos conserva su fila parcial.
 | category | Penúltimo elemento de breadcrumb (categoría, no título); si falta, vacío. |
 | description | Texto de los párrafos tras el encabezado Product Description hasta el siguiente bloque; conserva todo el contenido, normaliza espacios, no interpreta el texto. |
 | price, currency | Precio **incl. tax** desde tabla por encabezado, decimal no negativo; GBP si símbolo £ o GBP (otras monedas no inferidas). |
-| rating | Clase One, Two, Three, Four, Five del elemento star-rating → entero 1–5. |
+| rating | Clase One, Two, Three, Four, Five de una valoración no ambigua en el bloque del título principal → entero 1–5. Nunca tomar estrellas de recomendaciones; si falta, vacío e incidencia. |
 | available_stock | Número explícito de unidades en Availability; Out of stock explícito → 0, In stock sin cantidad → desconocido. |
 | number_of_reviews | Entero no negativo de Number of reviews; cero se conserva. |
 | image_url | URL absoluta HTTP(S) de la imagen de la ficha (no tarjetas ajenas), resuelta contra source_url. |
 
 La tabla de campos se localiza semánticamente por los encabezados, no por
 posición. La normalización usa espacios simples y conserva caracteres Unicode;
-el parser elimina etiquetas sin retirar contenido sustantivo. Ejemplo: UPC
+el parser elimina etiquetas sin retirar contenido sustantivo. Las etiquetas inline no introducen espacios artificiales dentro de una palabra ni antes de puntuación; los saltos y separaciones estructurales sí separan el texto. Ejemplo: UPC
 `000123`, precio `£12.30` → `book_id="000123", price=12.30, currency=GBP`.
 El valor literal cero de reseñas y de stock no se confunde con ausencia.
 
