@@ -137,3 +137,46 @@ def test_duplicate_manifest_id_is_rejected(tmp_path, monkeypatch):
         f.write(manifest.read_text().splitlines()[1]+"\n")
     with pytest.raises(ValueError, match="duplicado"):
         m3.extract_collection(manifest, log, raw)
+
+
+def test_inline_text_real_spaces_and_line_breaks():
+    html = (fixture(title="Ma<em>ñana</em> <strong>azul</strong>\n\t— café").decode()
+            .replace("Un <em>café</em> &amp; té.", "caf<em>é</em>,<br>más\n <b>té</b> y <!--invisible-->pan."))
+    row, _ = parse(html.encode())
+    assert row["title"] == "Mañana azul — café"
+    assert row["description"] == "café, más té y pan. Segunda frase."
+
+
+@pytest.mark.parametrize("details_class", ["product_main", "renamed-details"])
+def test_rating_ignores_recommendation_inside_details(details_class):
+    html = (fixture(rating="Three").decode()
+            .replace('class="product_main"', f'class="{details_class}"')
+            .replace('<p class="star-rating Three"></p>',
+                     '<aside><p class="star-rating Five"></p></aside><p class="star-rating Three"></p>'))
+    row, errors = parse(html.encode())
+    assert row["rating"] == 3
+    assert not any(e["field"] == "rating" for e in errors)
+
+
+def test_no_rating_when_only_nested_recommendation_in_details():
+    html = fixture().decode().replace('<p class="star-rating Five"></p>',
+        '<div class="product_pod"><p class="star-rating Five"></p></div>')
+    row, errors = parse(html.encode())
+    assert row["rating"] is None
+    assert any(e["field"] == "rating" for e in errors)
+
+
+def test_conflicting_primary_rating_is_unknown():
+    html = fixture().decode().replace('<p class="star-rating Five"></p>',
+        '<p class="star-rating Five"></p><p class="star-rating Two"></p>')
+    row, errors = parse(html.encode())
+    assert row["rating"] is None
+    assert any(e["field"] == "rating" for e in errors)
+
+
+def test_rating_node_must_not_itself_be_a_secondary_section():
+    html = fixture().decode().replace('<p class="star-rating Five"></p>',
+        '<aside class="star-rating Five">Another book</aside>')
+    row, errors = parse(html.encode())
+    assert row["rating"] is None
+    assert any(e["field"] == "rating" for e in errors)
