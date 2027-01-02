@@ -73,8 +73,11 @@ pruebas con fichas de desarrollo y una carpeta separada.
 
 El extractor conserva las filas de las fichas con fallos y registra los intentos
 y los valores rechazados. El enriquecimiento usa el título y la descripción
-verificados en M4. Sus citas se contrastan con esos campos y la pertinencia de
-la inferencia se revisa aparte. Las pruebas automatizadas simulan el modelo.
+verificados en M4. Una coincidencia textual queda pendiente de revisión
+semántica. M6 consume los valores con decisión explícita en
+`data/processed/m4_semantic_review.jsonl`. Para reaplicar la validación y
+esas decisiones a las propuestas guardadas de la corrida oficial, ejecutar
+`python -m src.m4_revalidate`. Las pruebas automatizadas simulan el modelo.
 
 La [referencia de extracción](data/gold_standard/gold_extraction.csv) y las
 [notas de anotación](data/gold_standard/notes_extraction.md) se usan para evaluar

@@ -6,6 +6,7 @@ import json
 import math
 import os
 import platform
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
@@ -188,14 +189,27 @@ def extract_enrichment(client: OllamaClient, row: dict) -> dict:
     result, attempts = ask(client, json.dumps(basis, ensure_ascii=False), enrich=True)
     if result is None:
         return {**empty, **evidence_report(source, {}, attempts, "error", attempts[-1]["error"])}
-    fields, evidence = result
+    return validate_enrichment(row, *result, attempts)
 
-    def support_excerpt(_key, _value, quote):
-        return any(normalize(quote) in text for text in texts)
 
-    values, report = supported_fields(fields, evidence, support_excerpt)
-    status = "partial" if any(field["error"] for field in report.values()) else "ok"
-    return {**values, **evidence_report(source, report, attempts, status)}
+def validate_enrichment(row: dict, fields: dict, evidence: dict, attempts: list) -> dict:
+    texts = [normalize(row[key]) for key in ("title", "description") if row[key]]
+
+    def support_excerpt(_key, value, quote):
+        excerpt = normalize(quote)
+        terms = value if isinstance(value, list) else [value]
+        return any(excerpt in text for text in texts) and all(
+            re.search(r"(?<!\w)" + re.escape(normalize(term).casefold()) + r"(?!\w)", excerpt.casefold())
+            for term in terms
+        )
+
+    _, report = supported_fields(fields, evidence, support_excerpt)
+    for field in report.values():
+        if field["status"] == "verified":
+            field.update(status="pending_semantic_review")
+    approved = dict.fromkeys(INFERENCES)
+    status = "partial" if any(field["status"] != "absent" for field in report.values()) else "ok"
+    return {**approved, **evidence_report({"doc_id": row["doc_id"]}, report, attempts, status)}
 
 
 def extract_document(client: OllamaClient, source: dict, raw_dir: Path, log_row: dict | None) -> tuple[dict, dict, dict]:

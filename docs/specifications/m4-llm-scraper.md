@@ -32,7 +32,7 @@ Validar JSON, claves, tipos y rangos. Comprobar que la evidencia existe en el HT
 
 ## Enriquecimiento semántico
 
-Guardar en `data/processed/books_enriched.jsonl` un registro por ficha con `doc_id`, `main_topic`, `secondary_topics`, `keywords` y `target_audience`. El tema principal y el público son cadenas, los temas secundarios y las palabras clave son listas de cadenas. Cada atributo puede ser nulo. Las inferencias se sustentan en el título y la descripción que M4 pudo verificar. La comprobación automática verifica que la cita aparezca en esos textos. La pertinencia de la inferencia se revisa por separado. M6 cruza este archivo por `doc_id`.
+Guardar en `data/processed/books_enriched.jsonl` un registro por ficha con `doc_id`, `main_topic`, `secondary_topics`, `keywords` y `target_audience`. Cada atributo puede ser nulo. El filtro conservador exige que la cita aparezca en el título o la descripción validados y que contenga la propuesta completa, incluido cada elemento de una lista. La coincidencia textual queda pendiente de revisión semántica. Las propuestas y citas originales se conservan en `fields`. M6 cruza por `doc_id` y toma solo los campos con decisión explícita `semantic_reviewed`.
 
 Guardar en `data/processed/m4_run.json` los prompts, esquemas, versión de Ollama, nombre y digest del modelo, configuración, hardware y duración. Los JSONL guardan por ficha la latencia, los reintentos y los tokens que reporte Ollama. Registrar el costo de API si se usa un servicio remoto.
 

@@ -9,6 +9,7 @@ from requests import ReadTimeout, Session
 from src import llm_scraper as m4
 from src.classical_scraper import ATTRIBUTES, COLUMNS
 from src.llm_fields import INFERENCES
+from src.m4_revalidate import apply_decision
 
 URL = "https://books.toscrape.com/catalogue/llm_1/index.html"
 OTHER_URL = URL.replace("llm_1", "llm_2")
@@ -134,6 +135,16 @@ def test_ficha_sin_titulo_conserva_rating_y_nulo_sin_descripcion():
     assert report["fields"]["description"]["status"] == "absent"
 
 
+def test_upc_de_tabla_anidada_sin_marca_no_sustituye_al_upc_principal():
+    html = HTML.replace("<tr><th>UPC</th><td>000123</td></tr>", "").replace(
+        "</article>", "<div><table><tr><th>UPC</th><td>000123</td></tr></table></div></article>",
+    )
+    row, report, _ = parse_literal(literal_reply(), html)
+    assert row["book_id"] is None
+    assert report["fields"]["book_id"]["status"] == "unsupported"
+    assert row["price"] == "12.30"
+
+
 @pytest.mark.parametrize("case", ["json", "wrong_type", "missing_key", "out_of_range"])
 def test_un_reintento_ante_respuesta_invalida(case):
     broken = literal_reply()
@@ -160,11 +171,30 @@ def test_enriquecimiento_registra_fuente_y_rechaza_cita_ajena():
     result = m4.extract_enrichment(client, {
         "doc_id": "id", "title": "Mañana", "description": "Poemas de café, invierno y té.",
     })
-    assert result["main_topic"] == "Winter poetry"
-    assert result["keywords"] == ["coffee", "winter"]
+    assert result["main_topic"] is None and result["keywords"] is None
+    assert result["fields"]["main_topic"]["proposed"] == "Winter poetry"
+    assert result["fields"]["keywords"]["status"] == "unsupported"
     assert result["target_audience"] is None
     assert result["fields"]["target_audience"]["status"] == "unsupported"
     assert result["fields"]["secondary_topics"]["status"] == "absent"
+
+
+def test_publicar_enriquecimiento_requiere_decision_sobre_la_propuesta_exacta():
+    values, evidence = dict.fromkeys(INFERENCES), dict.fromkeys(INFERENCES)
+    values["keywords"], evidence["keywords"] = ["café", "invierno"], "café, invierno"
+    row = m4.validate_enrichment(
+        {"doc_id": "fixture", "title": "Mañana", "description": "Poemas de café, invierno y té."},
+        values, evidence, [],
+    )
+    assert row["keywords"] is None
+    assert row["fields"]["keywords"]["status"] == "pending_semantic_review"
+    review = {"value": values["keywords"], "evidence": evidence["keywords"],
+              "reason": "Ambos términos aparecen como temas de los poemas."}
+    with pytest.raises(ValueError, match="incompatible"):
+        apply_decision(row, "keywords", {**review, "value": ["motores"]})
+    apply_decision(row, "keywords", review)
+    assert row["keywords"] == ["café", "invierno"]
+    assert row["fields"]["keywords"]["status"] == "semantic_reviewed"
 
 
 def test_adaptador_local_reintenta_timeout_y_no_sigue_redireccion():
@@ -230,7 +260,7 @@ def test_flujo_muestra_a_tres_salidas_con_fallo_y_captura_corrupta(tmp_path, mon
     assert all(row[key] == "" for row in books[1:] for key in ATTRIBUTES)
     for name, statuses in [
         ("llm_evidence.jsonl", ["ok", "error", "error"]),
-        ("books_enriched.jsonl", ["ok", "skipped", "skipped"]),
+        ("books_enriched.jsonl", ["partial", "skipped", "skipped"]),
     ]:
         rows = [json.loads(line) for line in (out / name).read_text(encoding="utf-8").splitlines()]
         assert [row["doc_id"] for row in rows] == ids

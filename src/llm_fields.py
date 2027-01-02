@@ -132,11 +132,29 @@ class BookEvidence:
         self.details = self.root.select_one(".product_main")
         self.rows = {}
         labels = {label.casefold() for label in ROW_LABELS.values()}
-        for row in self.root.select("table tr"):
+        tables = [table for table in self.root.select("table.table-striped") if self.belongs_to_main(table)]
+        if not tables:
+            tables = [table for table in self.root.find_all("table", recursive=False) if self.belongs_to_main(table)]
+        if len(tables) != 1:
+            return
+        for row in tables[0].find_all("tr"):
+            if row.find_parent("table") is not tables[0] or not self.belongs_to_main(row):
+                continue
             label = node_text(row.find("th")).casefold()
             cell = row.find("td")
             if label in labels and cell is not None:
                 self.rows.setdefault(label, []).append(node_text(cell))
+
+    def belongs_to_main(self, tag) -> bool:
+        for ancestor in (tag, *tag.parents):
+            if ancestor is self.root:
+                return True
+            classes = {token.casefold() for token in ancestor.get("class", [])}
+            if ancestor.name in {"aside", "nav", "article"} or classes & {
+                "product_pod", "related", "related-products", "recommendation", "recommendations",
+            }:
+                return False
+        return False
 
     def text_of(self, evidence: str) -> str:
         if "<" in evidence and evidence in self.html:
@@ -168,6 +186,7 @@ class BookEvidence:
             return self.table_value(key, value, proof)
         if key == "rating":
             stars = self.details.find_all(class_="star-rating", recursive=False) if self.details else []
+            stars = [star for star in stars if self.belongs_to_main(star)]
             if len(stars) != 1:
                 return False
             classes = stars[0].get("class", [])
@@ -175,10 +194,11 @@ class BookEvidence:
             actual = " ".join(classes)
             return ratings == {value} and normalize(proof) in {actual, f'class="{actual}"'}
         if key == "image_url":
-            cover = self.root.select_one("#product_gallery img[src], .carousel-inner img[src]")
-            if cover is None:
+            covers = [cover for cover in self.root.select("#product_gallery img[src]")
+                      if self.belongs_to_main(cover)]
+            if len(covers) != 1:
                 return False
-            src = cover["src"].strip()
+            src = covers[0]["src"].strip()
             try:
                 return bool(src) and unescape(proof.strip()) == src and value == urljoin(self.source_url, src)
             except ValueError:
