@@ -55,3 +55,32 @@ python -m pytest -q
 Genera `data/processed/books_classical.csv`, `classical_errors.csv` y `classical_summary.json` sin peticiones a Internet. En la captura original: 1.000 registros, 2 descripciones ausentes conservadas como nulos, sin UPC duplicados ni documentos omitidos. M4 respeta el mismo contrato. Los HTML originales se comparten entre integrantes y no se suben a Git.
 
 - [Especificación de M3](docs/specifications/m3-classical-scraper.md)
+
+## M4. Extracción con LLM
+
+Con los HTML originales en `data/raw/books/` y Ollama en ejecución, comprueba el
+nombre del modelo local con `ollama list`. Desde la raíz del repositorio:
+
+```sh
+python -m src.llm_scraper --model qwen2.5-coder:3b --hardware "CPU y GPU de la ejecución"
+python -m pytest -q
+```
+
+El comando procesa la lista fija `data/gold_standard/sample_50.csv` y genera
+`books_llm.csv`, `llm_evidence.jsonl`, `books_enriched.jsonl` y el registro
+`m4_run.json` en `data/processed/`. Usa `--sample` y `--output-dir` para las
+pruebas con fichas de desarrollo y una carpeta separada.
+
+El extractor conserva las filas de las fichas con fallos y registra los intentos
+y los valores rechazados. El enriquecimiento usa el título y la descripción
+verificados en M4. Una coincidencia textual queda pendiente de revisión
+semántica. M6 consume los valores con decisión explícita en
+`data/processed/m4_semantic_review.jsonl`. Para reaplicar la validación y
+esas decisiones a las propuestas guardadas de la corrida oficial, ejecutar
+`python -m src.m4_revalidate`. Las pruebas automatizadas simulan el modelo.
+
+La [referencia de extracción](data/gold_standard/gold_extraction.csv) y las
+[notas de anotación](data/gold_standard/notes_extraction.md) se usan para evaluar
+M3 y M4 en M5.
+
+- [Especificación de M4](docs/specifications/m4-llm-scraper.md)
