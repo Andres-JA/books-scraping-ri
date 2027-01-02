@@ -50,3 +50,23 @@
 - Corrida sobre las 50 fichas fijadas con Qwen2.5-Coder 3B y Ollama. Las tres salidas tienen los mismos 50 `doc_id`. Hubo 2 reintentos y 0 errores de ejecución al concluir. De los 500 campos literales, 423 superaron la validación, 76 se rechazaron por evidencia insuficiente o incongruente y 1 se devolvió como ausente. La ejecución tomó 14 min 40 s. Los detalles quedaron en `data/processed/m4_run.json`. Estos recuentos describen la validación de M4. La exactitud frente a la referencia se calcula en M5.
 - [Revisión de Jairo en el PR #8](https://github.com/Andres-JA/books-scraping-ri/pull/8#pullrequestreview-6587216438). Se incorporaron sus nueve pruebas sin cambios y se reprodujeron los cinco fallos. Con asistencia de Codex se acotó la evidencia al producto principal y se separó la coincidencia textual de la revisión semántica. Se reaplicó la validación a las propuestas de la corrida original, conservando los datos literales. Quedaron 11 atributos semánticos con decisión explícita y 11 coincidencias pendientes, que siguen vacías en la salida para M6. Las decisiones se guardaron en `data/processed/m4_semantic_review.jsonl` para la revisión de A.
 - Verificación de la corrección: 87 pruebas aprobadas sin red. La revalidación desde las salidas del commit `9d96291` reprodujo las tres salidas corregidas con el mismo orden de 50 fichas.
+
+## M5. Calidad de extracción y robustez
+
+- Desarrollador A (Jairo Angulo); revisor B (Pablo Pacheco). Se preparó M5
+  con asistencia de IA, reutilizando la muestra y el gold congelados de M4.
+- M3 y M4 permanecen sin cambios: se midieron las salidas sobre las 50 fichas,
+  con una comprobación estructural adicional de los 500 valores de referencia.
+  Se fijó una muestra emparejada de 10 por semilla 2027 y se verificó que las
+  modificaciones conservan sus 100 hechos. El reporte separa calidad,
+  omisiones, errores, invenciones, evidencia, latencia y robustez.
+- Las pruebas de M5 incluyen la métrica calculada manualmente, alineamiento,
+  nulos y ceros, variantes y validación de evidencia. B debe aportar revisión
+  y pruebas independientes antes de integrar el PR.
+- Se obtuvo el mismo digest del modelo y Ollama 0.40.26 en una máquina CPU
+  remota; la preparación del prompt avanzó sólo 2.048 de 4.935 tokens en
+  62,24 s, insuficiente para completar el primer documento en el límite de
+  120 s sin GPU. Se interrumpió ese piloto antes de producir resultados.
+  El análisis de 50 fichas y robustez clásica están terminados. Falta únicamente
+  ejecutar la robustez literal LLM en el equipo de Pablo (misma GPU y
+  configuración de M4), y guardar sus resultados reales antes de aprobar.
