@@ -84,3 +84,25 @@ La [referencia de extracción](data/gold_standard/gold_extraction.csv) y las
 M3 y M4 en M5.
 
 - [Especificación de M4](docs/specifications/m4-llm-scraper.md)
+
+## M5. Evaluación de calidad y robustez
+
+Reutiliza el gold standard congelado de M4 y los HTML originales de M2.
+La comparación evalúa exactamente 50 × 10 campos por método y selecciona
+10 fichas reproducibles con variantes locales sin cambiar los hechos. No
+necesita anotaciones nuevas ni vuelve a descargar el sitio.
+
+```sh
+python -m src.m5_experiment --phase prepare
+python -m src.m5_experiment --phase llm
+python -m pytest -q
+```
+
+La primera fase produce la evaluación de calidad completa y robustez clásica.
+La segunda requiere Ollama con el mismo digest/modelo/versión que M4 y
+ejecuta las 20 extracciones literales reales (10 originales, 10 variantes).
+Usa `--output` para una corrida separada. Las variantes tienen registros de
+integridad independientes; no alteran M2. El reporte y la evidencia se
+encuentran en [data/m5/report.md](data/m5/report.md).
+
+- [Especificación M5](docs/specifications/m5-validation.md)
