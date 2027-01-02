@@ -26,15 +26,15 @@ Por ejemplo, si el HTML contiene `<tr><th>Price (incl. tax)</th><td>£12.30</td>
 | Archivo | Contenido |
 |---|---|
 | `data/processed/books_llm.csv` | UTF-8, una fila por ficha, con las mismas 13 columnas y el mismo orden de `books_classical.csv`. El código añade `doc_id`, `source_url` y `scraped_at` UTC. |
-| `data/processed/llm_evidence.jsonl` | Un registro por ficha con evidencia literal y estado por campo, errores e información de la ejecución. |
+| `data/processed/llm_evidence.jsonl` | Un registro por ficha con valor propuesto, evidencia literal y estado por campo, más los intentos y errores de ejecución. |
 
 Validar JSON, claves, tipos y rangos. Comprobar que la evidencia existe en el HTML y que corresponde al campo y al valor. Por ejemplo, resolver el `src` literal de la portada contra la URL de la ficha y compararlo con la URL devuelta. Un valor sin evidencia válida se marca como ausente y se registra el motivo. Ante un timeout o una respuesta inválida se realiza un reintento. Si el fallo persiste, se conserva la fila con la procedencia y los atributos vacíos.
 
 ## Enriquecimiento semántico
 
-Guardar en `data/processed/books_enriched.jsonl` un registro por ficha con `doc_id`, tema principal, temas secundarios, palabras clave y público probable. El tema principal y el público son cadenas, los temas secundarios y las palabras clave son listas de cadenas. Cada atributo puede ser nulo. Las inferencias se sustentan en el título y la descripción, con evidencia y estado de validación. M6 cruza este archivo por `doc_id` para construir el corpus enriquecido.
+Guardar en `data/processed/books_enriched.jsonl` un registro por ficha con `doc_id`, `main_topic`, `secondary_topics`, `keywords` y `target_audience`. El tema principal y el público son cadenas, los temas secundarios y las palabras clave son listas de cadenas. Cada atributo puede ser nulo. Las inferencias se sustentan en el título y la descripción que M4 pudo verificar. La comprobación automática verifica que la cita aparezca en esos textos. La pertinencia de la inferencia se revisa por separado. M6 cruza este archivo por `doc_id`.
 
-Registrar los prompts exactos, el modelo y la versión, la configuración, la latencia y los reintentos por ficha. Guardar los tokens si están disponibles y el costo de API si aplica. Para un modelo local, registrar el hardware y el tiempo.
+Guardar en `data/processed/m4_run.json` los prompts, esquemas, versión de Ollama, nombre y digest del modelo, configuración, hardware y duración. Los JSONL guardan por ficha la latencia, los reintentos y los tokens que reporte Ollama. Registrar el costo de API si se usa un servicio remoto.
 
 ## Criterios de aceptación y pruebas
 
